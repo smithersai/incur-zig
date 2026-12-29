@@ -1,11 +1,11 @@
 # incur-zig
 
-Write the default TOON output of an Incur command in Zig. The library
+Write TOON, JSON or JSON Lines output for an Incur command in Zig. The library
 formats a result, estimates the original token count and prints the requested
 window. It uses the pinned [TOON](https://github.com/smithersai/toon-zig)
 and [tokenx](https://github.com/smithersai/tokenx-zig) libraries.
 
-This first package covers the output stage of Incur 0.5.1. Keep your
+This package covers the output stage of Incur 0.5.1. Keep your
 existing command registration, parsing, validation, middleware, error
 handling and other formatters.
 
@@ -76,15 +76,48 @@ Run `zig build run`. The consumer prints these three lines to standard error.
   test,false
 ```
 
+## Choose a format
+
+The consumer above uses the default TOON format. To print one compact JSON
+object per line, replace the line that creates `result` with the following.
+
+```zig
+var result = try incur.renderAlloc(init.gpa, parsed.value, .{ .format = .jsonl });
+```
+
+The same `zig build run` command now prints two rows.
+
+```text
+{"task":"build","done":true}
+{"task":"test","done":false}
+```
+
+| Format | Behavior |
+| --- | --- |
+| `.toon` | Root strings print literally. Arrays and objects use npm-compatible TOON. |
+| `.json` | Indent by two spaces. A string holding a complete JSON object or array is parsed first. Malformed text remains a quoted string. |
+| `.jsonl` | Print one compact line per outer array element. Nested arrays stay intact. A string containing JSON remains a string. |
+
+A null command result produces no output in any format. An array containing
+one null prints `null` in JSON Lines. Both JSON modes emit array-index keys
+first in numeric order and then other keys in insertion order. Supply valid
+UTF-8 and finite JSON numbers. Numbers follow JavaScript binary64 rounding.
+Pass exact large identifiers as strings. JSON rendering stops with
+`error.DepthLimit` beyond 128 nested levels per record.
+
+Token windows are applied **after** formatting. A truncated result may cut
+through a quoted value and ends with a human-readable footer. For input to
+another JSON parser, leave the limit and offset unset.
+
 ## Output contract
 
 - `formatAlloc` returns an owned byte slice. Free it with the same allocator.
-  Root strings stay literal, null becomes empty output, and arrays and
-  objects use npm-compatible TOON. Supply finite JSON values with keys in
+  It always uses TOON. Supply finite JSON values with keys in
   the order JavaScript would enumerate them. Normalize numeric property
   names before calling the library if the insertion order differs.
 - `windowAlloc` takes formatted UTF-8. `renderAlloc` starts with a JSON
-  value. Both return an independent `Output`. Call `deinit` exactly once.
+  value and accepts a format. The format setting has no effect on
+  preformatted windows. Both return an independent `Output`. Call `deinit` exactly once.
 - `total` counts estimated tokens in the original string, excluding the
   footer. Use `next_offset` for pagination with a positive limit.
   Zero or negative limits need not advance. Fractional and negative

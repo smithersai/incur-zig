@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Choose `.json` or `.jsonl` on `renderAlloc`. The default remains TOON.
+- Apply token windows to the final formatted text in each mode. JSON
+  values use JavaScript numeric and property ordering conventions.
+
 ## 0.1.0
 
 First version of the Incur output module. Format JSON values as TOON, estimate

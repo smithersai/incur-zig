@@ -1,12 +1,16 @@
-//! The default TOON output path of Incur 0.5.1, including token windows.
-//! Format JSON values in insertion order. All returned bytes belong to the caller.
+//! The TOON, JSON and JSON Lines output paths of Incur 0.5.1, including token windows.
+//! Pass ordered JSON results. All returned bytes belong to the caller.
 const std = @import("std");
 const toon = @import("toon");
 const tokenx = @import("tokenx");
 const Allocator = std.mem.Allocator;
 const Text = []const u8;
 
+pub const Format = enum { toon, json, jsonl };
+
 pub const Options = struct {
+    /// Used by renderAlloc. A preformatted window already has its format.
+    format: Format = .toon,
     offset: f64 = 0,
     limit: ?f64 = null,
 };
@@ -77,7 +81,10 @@ pub fn windowAlloc(allocator: Allocator, text: Text, options: Options) !Output {
 
 /// Render a JSON result. The returned output is independent of the input.
 pub fn renderAlloc(allocator: Allocator, value: std.json.Value, options: Options) !Output {
-    const text = try formatAlloc(allocator, value);
+    const text = switch (options.format) {
+        .toon => try formatAlloc(allocator, value),
+        .json, .jsonl => try @import("json.zig").encode(allocator, value, options.format == .json),
+    };
     defer allocator.free(text);
     return windowAlloc(allocator, text, options);
 }

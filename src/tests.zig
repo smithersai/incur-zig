@@ -73,3 +73,64 @@ test "unwind all partial allocations while encoding and truncating" {
     defer parsed.deinit();
     try t.checkAllAllocationFailures(t.allocator, exercise, .{parsed.value});
 }
+
+test "JSON expands serialized containers, preserves ordinary strings and orders index keys" {
+    const json: incur.Options = .{ .format = .json };
+    try check(.null, json, "");
+    try check(.{ .string = "null" }, json, "\"null\"\n");
+    try check(.{ .string = "{test}" }, json, "\"{test}\"\n");
+    try check(.{ .string = " [1,2] " }, json, "[\n  1,\n  2\n]\n");
+    try check(.{ .string = "{\"z\":1,\"10\":0,\"2\":2,\"z\":4,\"01\":3}" }, json,
+        \\{
+        \\  "2": 2,
+        \\  "10": 0,
+        \\  "z": 4,
+        \\  "01": 3
+        \\}
+        \\
+    );
+    try check(.{ .string = "\x0b\x1f\t\n\r\x08\x0c\\\"/東" }, json, "\"\\u000b\\u001f\\t\\n\\r\\b\\f\\\\\\\"/東\"\n");
+}
+
+test "JSON Lines splits the outer array only and keeps serialized strings quoted" {
+    const jsonl: incur.Options = .{ .format = .jsonl };
+    const parsed = try std.json.parseFromSlice(std.json.Value, t.allocator,
+        \\[{"v":true,"key":"a\nb"},[null,2],null,"{}"]
+    , .{});
+    defer parsed.deinit();
+    try check(parsed.value, jsonl, "{\"v\":true,\"key\":\"a\\nb\"}\n[null,2]\nnull\n\"{}\"\n");
+    try check(.{ .string = "[1,2]" }, jsonl, "\"[1,2]\"\n");
+    try check(.{ .integer = 9007199254740993 }, jsonl, "9007199254740992\n");
+    try check(.{ .float = 1e21 }, jsonl, "1e+21\n");
+    try check(.{ .float = -0.0 }, jsonl, "0\n");
+}
+
+test "JSON truncation counts the formatted text and emits the same footer" {
+    var result = try incur.renderAlloc(t.allocator, .{ .string = "{\"a\":1}" }, .{ .format = .json, .limit = 1 });
+    defer result.deinit(t.allocator);
+    try t.expectEqualStrings("{\n[truncated: showing tokens 0–1 of 7]", result.text);
+    try t.expectEqual(7, result.total);
+    try t.expectEqual(@as(?f64, 1), result.next_offset);
+}
+
+test "JSON rejects invalid inputs and bounds indentation" {
+    const opts: incur.Options = .{ .format = .json };
+    try t.expectError(error.InvalidUtf8, incur.renderAlloc(t.allocator, .{ .string = "\xff" }, opts));
+    try t.expectError(error.InvalidNumber, incur.renderAlloc(t.allocator, .{ .float = std.math.inf(f64) }, opts));
+    var nested: [259]u8 = undefined;
+    @memset(nested[0..129], '[');
+    nested[129] = '0';
+    @memset(nested[130..], ']');
+    try t.expectError(error.DepthLimit, incur.renderAlloc(t.allocator, .{ .string = &nested }, opts));
+}
+
+fn exerciseJson(a: std.mem.Allocator) !void {
+    const input: std.json.Value = .{ .string = "{\"x\":1e-8,\"2\":[true,null],\"0\":3}" };
+    var result = try incur.renderAlloc(a, input, .{ .format = .json });
+    defer result.deinit(a);
+    try t.expect(std.mem.startsWith(u8, result.text, "{\n  \"0\": 3,"));
+}
+
+test "recover from allocation failures parsing, sorting and printing a JSON string" {
+    try t.checkAllAllocationFailures(t.allocator, exerciseJson, .{});
+}
