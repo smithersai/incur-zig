@@ -1,0 +1,17 @@
+.{
+    .name = .incur,
+    .version = "0.1.0",
+    .minimum_zig_version = "0.17.1",
+    .fingerprint = 0x2f2b8acb035bbad8,
+    .dependencies = .{
+        .tokenx = .{
+            .url = "https://github.com/smithersai/tokenx-zig/archive/cb0c9aebb55f3c113825d7b227541e57e4c61a83.tar.gz",
+            .hash = "tokenx-0.1.0-PFycwEKHAABDZU3Q0MoeZ15cfg1wgYboS-_nfDV4uZT0",
+        },
+        .toon = .{
+            .url = "https://github.com/smithersai/toon-zig/archive/136ed44918ae83aa0ae99a191c5ca5f12e69b989.tar.gz",
+            .hash = "toon-0.1.1-U-2__coiBADTYtfXV-p0vTuNCDkmFi0aUwe1T9T6qnCF",
+        },
+    },
+    .paths = .{ "build.zig", "build.zig.zon", "src", "examples", "tests", "README.md", "CHANGELOG.md", "LICENSE" },
+}
